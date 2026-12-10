@@ -1,0 +1,44 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: trustvault
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - trustvault_pgdata:/var/lib/postgresql/data
+      - ./backend/scripts/init_postgres_roles.sql:/docker-entrypoint-initdb.d/01_roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d trustvault"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-10000}:10000"
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      DEBUG: "false"
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:10000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set MIGRATION_DATABASE_URL in .env}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      AUDIT_CHECKPOINT_HMAC_KEY: ${AUDIT_CHECKPOINT_HMAC_KEY:?Set AUDIT_CHECKPOINT_HMAC_KEY in .env}
+      PRIVATE_STORAGE_DIR: /var/lib/trustvault/private_storage
+    volumes:
+      - trustvault_private_storage:/var/lib/trustvault/private_storage
+
+volumes:
+  trustvault_pgdata:
+  trustvault_private_storage:
